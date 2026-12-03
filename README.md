@@ -65,3 +65,24 @@ Pre-decoders occasionally guess wrong:
 
 * **Length-changing prefixes.** The operand-size override `66h` and address-size override `67h` can alter instruction lengths, and the parallel guess fails, forcing a slow sequential re-decode.
 * **Conservative complexity tagging.** The pre-decoder sometimes plays it safe and labels a single-µop instruction as "complex", slowing down throughput.
+
+## [Day 3: Decoders and microcode](https://www.youtube.com/watch?v=vQG5fN6EIz0)
+
+In this stage, the CPU decodes instructions into internal operations (micro-ops).
+
+### Decoders
+
+There are 4 decoders. One is a complex decoder capable of handling all types of instructions, from legacy 1970s instructions to modern SIMD ones.
+
+1. **Decoder 0 (Complex):** Handles any instruction (up to 4 micro-ops).
+2. **Decoders 1-3 (Simple):** Turn simple instructions into a single micro-op.
+
+Each decoder receives the next instruction in program order, translates it into micro-ops, and sends them to the micro-op queue.
+If a simple decoder encounters a complex instruction, it stays idle and waits for the complex decoder on the next clock cycle (and any decoders behind it wait as well).
+
+### Sequencer and Microcode ROM
+
+The output limit of the complex decoder is 4 micro-ops.
+Some instructions require more, or even contain built-in loops (for example, `REP STOSB`, which can emit millions of micro-ops).
+When the complex decoder encounters such an instruction, it transfers control to the **microcode sequencer**, which reads the pre-stored program from the **microcode ROM**.
+The sequencer acts like a tiny CPU that handles conditional logic, repeating loops, and string comparisons, pumping the resulting micro-ops into the queue.
