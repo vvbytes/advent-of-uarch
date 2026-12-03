@@ -36,3 +36,32 @@ Look for "do nothing" padding instructions right before loops or functions:
 * `nop`
 * `xchg ax, ax`
 * `nop DWORD PTR [rax+rax*1+0x0]`
+
+## [Day 2: Pre-decode](https://www.youtube.com/watch?v=QlrGmQ86D2M)
+
+Once a 16-byte chunk arrives, it's time to slice it into instructions.
+
+### From Bytes to Instructions
+
+Because x86_64 instructions range from 1 to 15 bytes, the pre-decoder examines fields such as the prefixes and opcode to determine each instruction's length. To speed this up, the CPU fires up ~15 pre-decoders simultaneously (the exact count is unconfirmed), each inspecting a different byte offset:
+1. Pre-decoder 1 reads from the first byte to the end of the chunk.
+2. Pre-decoder 2 reads from the second byte to the end of the chunk.
+3. The last pre-decoder gets the final bytes.
+
+Each pre-decoder uses fast lookup logic to guess the instruction's length and check whether enough bytes are present. Any incomplete leftover bytes at the end (up to 14 bytes) are saved in a buffer to be stitched onto the front of the next 16-byte chunk.
+
+### Stitch Them Together
+
+Once the pre-decoder knows where an instruction starts, it uses that instruction's length to find where the next one begins.
+Starting from the PC, a selector picks a contiguous sequence of valid, non-overlapping instructions (up to 5, as measured by uiCA on modern Intel CPUs).
+
+### Send Them to the Decoders
+
+Finally, the pre-decoder tags each instruction by complexity, so the next stage knows whether to route it to the complex but slow decoder or the simple but fast decoder.
+
+### What Could Slow Down Decoding
+
+Pre-decoders occasionally guess wrong:
+
+* **Length-changing prefixes.** The operand-size override `66h` and address-size override `67h` can alter instruction lengths, and the parallel guess fails, forcing a slow sequential re-decode.
+* **Conservative complexity tagging.** The pre-decoder sometimes plays it safe and labels a single-µop instruction as "complex", slowing down throughput.
