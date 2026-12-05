@@ -86,3 +86,27 @@ The output limit of the complex decoder is 4 micro-ops.
 Some instructions require more, or even contain built-in loops (for example, `REP STOSB`, which can emit millions of micro-ops).
 When the complex decoder encounters such an instruction, it transfers control to the **microcode sequencer**, which reads the pre-stored program from the **microcode ROM**.
 The sequencer acts like a tiny CPU that handles conditional logic, repeating loops, and string comparisons, pumping the resulting micro-ops into the queue.
+
+## [Day 4: Decode and instruction fusion](https://www.youtube.com/watch?v=k8qCvHUC2zs)
+
+Maximizing instruction bandwidth per clock cycle.
+
+## Cost of Microcode
+
+Complex instructions that require the **microcode sequencer** are expensive because waking up the sequencer and switching back both take clock cycles.
+Because of this penalty, compilers generally avoid them in favor of simpler instruction sequences.
+
+### The Happy Path
+
+In the best-case scenario, all four decoders work in parallel to decode **4 instructions in a single cycle**.
+Some instructions (like memory-addressing operations) naturally require multiple steps, so the CPU uses **micro-fusion** (or **lamination**) to bundle each instruction’s steps into a single micro-op, allowing those instructions to be decoded in parallel.
+
+# Squeezing in a 5th Instruction
+
+Because a `compare + jump` pair is so common in code, the **pre-decoder** spots it ahead of time and combines the two instructions into one via **macro-fusion**.
+Even though the fused instructions eventually split back into separate operations further down the pipeline, keeping them fused saves bandwidth.
+
+### Micro-Fusion vs. Macro-Fusion
+
+* **Micro-fusion** (lamination) packs multiple operations from one instruction into a single micro-op.
+* **Macro-fusion** combines two separate instructions (like `cmp` followed by `jne`) into a single micro-op.
