@@ -110,3 +110,27 @@ Even though the fused instructions eventually split back into separate operation
 
 * **Micro-fusion** (lamination) packs multiple operations from one instruction into a single micro-op.
 * **Macro-fusion** combines two separate instructions (like `cmp` followed by `jne`) into a single micro-op.
+
+## [Day 5: Decoded Stream Buffer (µop cache)](https://www.youtube.com/watch?v=k8qCvHUC2zs)
+
+Often, code executes in loops. Instead of repeating the expensive work of fetching, pre-decoding, and decoding raw bytes on every iteration, the CPU does it once and saves the resulting micro-ops in the cache.
+
+### What is Cached
+
+The DSB caches up to 18 micro-ops per 32-byte chunk (organized as 3 "ways" of 6 uops each on Sandy Bridge through Skylake).
+On a cache hit, the DSB feeds up to **6 uops per cycle** directly into the micro-op queue, while the legacy decoders stay powered down to save energy.
+
+### What is the Cache Key
+
+The cache key is the starting memory address where decoding began (split into Tag, Set Index, and the exact byte offset inside the 32-byte block).
+Because x86 instructions have variable lengths, jumping to a different byte offset inside the same block produces different instructions, so the DSB must match the exact start offset.
+
+### Cache Misses
+
+Entering the DSB is free.
+Exiting the DSB incurs a penalty of 0-3 cycles while the sleeping legacy fetch-and-decode pipelines wake up and refill.
+
+### What is Not Cached
+
+If a 32-byte block produces more than 18 uops (or has more than 3 separate jump entry points), the DSB does not cache a partial tail. It rejects the entire 32-byte block and falls back to the 4 legacy decoders.
+A single instruction's uops are never split between two 6-uop ways, which can leave unused slots and cause a block to hit the 3-way limit early.
