@@ -134,3 +134,52 @@ Exiting the DSB incurs a penalty of 0-3 cycles while the sleeping legacy fetch-a
 
 If a 32-byte block produces more than 18 uops (or has more than 3 separate jump entry points), the DSB does not cache a partial tail. It rejects the entire 32-byte block and falls back to the 4 legacy decoders.
 A single instruction's uops are never split between two 6-uop ways, which can leave unused slots and cause a block to hit the 3-way limit early.
+
+## [Day 6: Instruction Decode Queue and Loop Stream Detector](https://www.youtube.com/watch?v=34UQZbqzwuI)
+
+The IDQ collects uops from the front end and sends them further down the pipeline.
+
+### Sources of Micro-Operations
+
+1. **Legacy Decoders:** Read raw bytes from memory and decode them into uops.
+2. **Microcode Sequencer:** A programmable system that reads sets of complex uops from a built-in ROM.
+3. **Decoded Stream Buffer (DSB):** A specialized cache that stores already decoded ops for quick reuse.
+
+### Instruction Decode Queue (IDQ)
+
+The IDQ smooths out supply and demand spikes between fetching and execution. It buffers uops to handle bursts or droughts of uops from the front end, as well as slowdowns when the back end gets clogged by slow math operations or memory reads.
+Although Intel doesn't officially document the hardware internals, researchers infer that the IDQ is structured as a ring buffer with head and tail pointers for incoming and outgoing uops.
+
+### Loop Stream Detector (LSD)
+
+When the branch predictor encounters a loop, it repeatedly predicts the loop will continue, filling the IDQ with a repeating sequence of uops.
+Once the LSD spots this repeating pattern in small loops whose uops fit in the queue, it bets the loop will run forever, shuts down the front-end decoders to save power, and replays the uops directly from the queue.
+The LSD eliminates wasted clock cycles ("fetch boundary gaps") by packing iterations back-to-back into a continuous stream:
+
+**Before the LSD (Unaligned fetch boundaries):**
+```
+[   A   ][   B   ][   C   ][   D   ]
+[  Jump ][ Empty ][ Empty ][ Empty ]
+[   A   ][   B   ][   C   ][   D   ]
+[  Jump ][ Empty ][ Empty ][ Empty ]
+```
+
+**With the LSD (Continuous packed stream):**
+```
+[   A   ][   B   ][   C   ][   D   ]
+[  Jump ][   A   ][   B   ][   C   ]
+[   D   ][  Jump ][   A   ][   B   ]
+[   C   ][   D   ][  Jump ][   A   ]
+```
+
+When real execution in the back end finally reaches the end of the loop, it triggers a **branch misprediction**. The extra speculative iterations are flushed, the LSD turns off, and the front-end decoders wake back up.
+
+### The Intel Skylake Bug
+
+On Intel's Skylake, a severe hardware bug in the LSD caused unpredictable behavior in certain short loops using AH, BH, CH, or DH alongside the corresponding wider register while both sibling threads were active.
+OCaml developers tracked down the issue, forcing Intel to disable the LSD on Skylake chips via a microcode update.
+
+### Why Developers Care
+
+A loop that exceeds the LSD’s capacity falls back to normal front-end delivery. On Skylake client, the original LSD could replay loops of up to 64 uops per logical processor.
+A non-inlined function call inside a loop can therefore prevent the LSD from activating even when the loop is small.
