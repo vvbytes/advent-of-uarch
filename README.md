@@ -183,3 +183,94 @@ OCaml developers tracked down the issue, forcing Intel to disable the LSD on Sky
 
 A loop that exceeds the LSD’s capacity falls back to normal front-end delivery. On Skylake client, the original LSD could replay loops of up to 64 uops per logical processor.
 A non-inlined function call inside a loop can therefore prevent the LSD from activating even when the loop is small.
+
+## [Day 7: Register renaming](https://www.youtube.com/watch?v=gsAIazXVma8)
+
+How a CPU processes billions of operations per second with a limited number of registers.
+
+### Clash of Registers
+
+The problem is that the x86 Instruction Set Architecture (ISA) exposes only **16 architectural registers** to software. Reusing these same register names across instructions creates false data dependencies, preventing the CPU from reordering instructions or executing them simultaneously.
+
+### Dynamic Renaming
+
+While the architecture defines only 16 logical registers, the physical silicon chip actually contains around **100 to 300 internal physical registers**.
+
+To bridge the two, the CPU uses a **Register Alias Table (RAT)** to track which physical register currently holds the latest value for each architectural register. As decoded micro-operations arrive from the Instruction Decode Queue (IDQ), the renamer translates their architectural register names into physical register numbers:
+
+1. **Reads:** Mapped to the physical register currently holding that value in the RAT.
+2. **Writes:** Assigned a brand-new, unused physical register from a free list, updating the RAT to point to the new slot.
+
+#### Single Instruction (`add RAX, RBX`)
+
+For this example, we’ll track only the integer result. If RAX maps to P1 and RBX maps to P2, the add reads P1 and P2 and writes their sum to a new physical register, P3. The renamer updates the mapping for RAX to P3. The mapping for RBX stays at P2.
+
+```
+Initial RAT:
+RAX -> P1
+RBX -> P2
+
+1. Read operands:   RAX (P1), RBX (P2)
+2. Allocate write:  RAX -> P3 (fresh physical register)
+3. Rewritten µop:   add P3, P1, P2 (dest, src1, src2)
+
+Updated RAT:
+RAX -> P3
+RBX -> P2
+```
+
+By giving every new write its own physical storage, the CPU eliminates false register dependencies and unlocks parallel execution further down the pipeline.
+
+#### Dynamic Loop Unrolling
+
+In tight loops, compilers frequently reuse `RAX` as an accumulator register on every pass:
+
+```
+loop_start:
+    mov rax, rdx
+    mul rax, rcx
+```
+
+```
+Initial RAT:
+RAX -> P1
+RDX -> P2
+RCX -> P3
+
+Iteration 1:
+    mov rax, rdx  ->  mov P4, P2      (RAT: RAX -> P4)
+    mul rax, rcx  ->  mul P5, P4, P3  (RAT: RAX -> P5)
+
+Iteration 2:
+    mov rax, rdx  ->  mov P6, P2      (RAT: RAX -> P6)
+    mul rax, rcx  ->  mul P7, P6, P3  (RAT: RAX -> P7)
+```
+
+Because each iteration writes to completely separate physical registers (`P4`/`P5` vs. `P6`/`P7`), the CPU dynamically unrolls the loop in hardware and executes both iterations simultaneously:
+
+```
+Iteration 1
+    P4 = P2
+    P5 = P4 * P3
+
+Iteration 2
+    P6 = P2
+    P7 = P6 * P3
+```
+
+### Static Single Assignment (SSA)
+
+**SSA** is an intermediate representation used by compilers where every variable is assigned a value only once. When a variable is modified in the source code, the compiler creates a brand-new, numbered version instead of rewriting the original.
+
+In standard code, variables are constantly overwritten, making it difficult to trace where a specific value came from or whether it is still needed.
+
+| Standard Code | SSA Form |
+| :--- | :--- |
+| `x = 0`     | `x1 = 0` |
+| `y = x + 1` | `y1 = x1 + 1` |
+| `x = 2`     | `x2 = 2` |
+| `z = x + y` | `z1 = x2 + y1` |
+
+Because `x` is assigned twice, the compiler splits it into `x` and `x2`. It becomes immediately clear that `z1` depends only on `x2` and has nothing to do with `x1`, allowing the compiler to safely reorder or optimize instructions.
+
+Register renaming is similar to SSA in that each write gets a distinct destination.
