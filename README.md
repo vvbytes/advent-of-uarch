@@ -274,3 +274,20 @@ In standard code, variables are constantly overwritten, making it difficult to t
 Because `x` is assigned twice, the compiler splits it into `x` and `x2`. It becomes immediately clear that `z1` depends only on `x2` and has nothing to do with `x1`, allowing the compiler to safely reorder or optimize instructions.
 
 Register renaming is similar to SSA in that each write gets a distinct destination.
+
+## [Day 8: Renamer tricks](https://www.youtube.com/watch?v=N1s2_1-1diM)
+
+Because the renamer owns the **Register Alias Table (RAT)**, certain instructions finish completely in the renamer with **zero execution unit usage** (zero-cycle latency).
+
+### Register-to-Register Move
+
+Instead of actually copying a value from one register to another in an execution unit, the renamer simply updates the Register Alias Table (RAT) so both architectural registers point to the same physical register.
+*(Requires extra hardware logic to track register liveness.)*
+
+### Zeroing Trick
+
+Instead of sending instructions like `XOR EAX, EAX` to an execution unit, the renamer recognizes there is no real dependency on the previous value. It handles setting registers to all zeros (or all ones) itself by assigning a fresh, pre-zeroed physical register in the RAT.
+
+### Small Arithmetic Offsets
+
+The renamer also handles simple arithmetic operations (roughly within a `-1024` to `1023` range). Instead of computing `EAX + 2` in an execution unit, it tags the physical register mapping in the RAT with the offset (`register 129 + 2`) and applies it later when the register is read. Researchers discovered this via subtle side effects in subsequent shift operations.
