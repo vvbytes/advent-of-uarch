@@ -291,3 +291,15 @@ Instead of sending instructions like `XOR EAX, EAX` to an execution unit, the re
 ### Small Arithmetic Offsets
 
 The renamer also handles simple arithmetic operations (roughly within a `-1024` to `1023` range). Instead of computing `EAX + 2` in an execution unit, it tags the physical register mapping in the RAT with the offset (`register 129 + 2`) and applies it later when the register is read. Researchers discovered this via subtle side effects in subsequent shift operations.
+
+## [Day 9: Allocation](https://www.youtube.com/watch?v=OATo0FoNMmY)
+
+Allocation is the stage where the renamer assigns hardware resources such as scheduler queue slots and execution ports to each micro-operation.
+
+### Scheduler and Port Assignment
+
+The renamer assigns micro-ops that need scheduling to a specific scheduler queue. It determines which type of hardware port the instruction will likely use later (e.g., integer, float, or arithmetic unit). The uiCA authors reverse-engineered how the renamer chooses among eligible ports. The choice can depend on how many micro-ops are already waiting for each port. Skylake can allocate up to 4 micro-ops per cycle, Ice Lake up to 5, and Golden Cove up to 6.
+
+### Border Between In-Order and Out-of-Order
+
+Up to this point, instructions flow through the pipeline in predicted program order. Allocation is the last step performed in sequence before instructions enter the out-of-order execution stage, where they can be executed in any order as soon as their dependencies are met.
