@@ -303,3 +303,30 @@ The renamer assigns micro-ops that need scheduling to a specific scheduler queue
 ### Border Between In-Order and Out-of-Order
 
 Up to this point, instructions flow through the pipeline in predicted program order. Allocation is the last step performed in sequence before instructions enter the out-of-order execution stage, where they can be executed in any order as soon as their dependencies are met.
+
+## [Day 10: Micro-operations](https://www.youtube.com/watch?v=gzA0FabfH8w)
+
+Why CPUs break complex instructions down into micro-operations.
+
+### CISC
+
+A single x86 instruction can specify several operations.
+For example, `inc [mem]` (incrementing a value in memory) isn't a single step. It splits into 4 uops:
+
+1. **Address calculation:** Figuring out the exact memory address (combining registers, offsets, and multipliers).
+2. **Load:** Fetching the value from memory.
+3. **Add:** Incrementing the value in the ALU.
+4. **Store:** Writing the updated value back to memory.
+
+### Why CPUs do this
+
+1. **Parallelism and speed:** Different parts of the silicon handle loads, ALU math, and stores. Splitting lets each part run as soon as its unit is ready instead of scheduling the whole instruction as one block.
+2. **Out-of-order execution:** Individual uops can run out of order so dependent work starts sooner. However, **retirement** still happens at the instruction boundary in program order.
+
+### Types of uops
+
+1. **Memory operations:** Address calculations, loads and stores.
+2. **Simple ALU operations:** Basic arithmetic and logic operations include addition, subtraction, XOR, AND, and OR.
+3. **Complex math:** Multiplications, shifts, and divisions that need dedicated circuitry.
+
+Once decoded and renamed, uops sit in queues for their respective execution units.
