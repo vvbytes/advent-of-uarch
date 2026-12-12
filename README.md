@@ -330,3 +330,26 @@ For example, `inc [mem]` (incrementing a value in memory) isn't a single step. I
 3. **Complex math:** Multiplications, shifts, and divisions that need dedicated circuitry.
 
 Once decoded and renamed, uops sit in queues for their respective execution units.
+
+## [Day 11: Out-of-order scheduling](https://www.youtube.com/watch?v=tWlo5BYe1Q0)
+
+The renamer assigns uops to execution ports, and the scheduler tracks dependencies and decides when to issue each uop.
+
+### Queue of micro-operations
+
+It isn't a true queue because uops don't strictly follow FIFO (first in, first out) order. A uop can jump ahead once all its inputs are ready.
+When that happens, the scheduler can send the uop and its operand values through a port to an execution unit even while older uops are still stuck.
+FIFO-like behavior mostly shows up in tie-breaking: if two uops are both ready for the same port, schedulers commonly pick the oldest one.
+
+### Execution ports
+
+A queue holds waiting uops; a port launches at most one uop per cycle, while pipelined units behind it can keep several uops in flight.
+
+### Broadcast and wakeup
+
+When a uop finishes, it broadcasts its destination register tag.
+Waiting uops that match the tag mark the corresponding source operand as ready.
+
+### Dataflow graph (DAG)
+
+An out-of-order scheduler turns a serial stream of instructions into a dataflow graph so independent work can run in parallel.
