@@ -353,3 +353,26 @@ Waiting uops that match the tag mark the corresponding source operand as ready.
 ### Dataflow graph (DAG)
 
 An out-of-order scheduler turns a serial stream of instructions into a dataflow graph so independent work can run in parallel.
+
+## [Day 12: Execution units](https://www.youtube.com/watch?v=g0Lx8IkaBjY)
+
+Each execution unit acts as a little pipeline of its own.
+
+### Execution Pipeline
+
+It resembles a classic 1970s/80s CPU pipeline (fetch, execute, write-back):
+
+1. **Operand read:** An issued micro-op gets its operands from the physical register file or the bypass network.
+2. **Execute:** A functional unit performs the operation in one or more cycles. A fully pipelined unit can start a new operation every cycle even when each operation takes several cycles.
+3. **Write-back:** A micro-op that produces a register result writes it to the physical register file.
+
+*There is no decode stage here because instructions are already pre-decoded.*
+
+### Result Forwarding
+
+A bypass network forwards a result directly to a dependent micro-op so it can proceed without waiting for register write-back. Independent micro-ops can issue in the same cycle when their operands are ready and compatible execution ports are available.
+
+### Key Takeaways
+
+Forwarding a result between execution domains can add latency.
+Micro-ops started in different cycles can finish in the same cycle if they have different latencies. If they share a write-back path that handles one result per cycle, the scheduler can delay one micro-op to avoid the conflict.
