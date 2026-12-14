@@ -376,3 +376,19 @@ A bypass network forwards a result directly to a dependent micro-op so it can pr
 
 Forwarding a result between execution domains can add latency.
 Micro-ops started in different cycles can finish in the same cycle if they have different latencies. If they share a write-back path that handles one result per cycle, the scheduler can delay one micro-op to avoid the conflict.
+
+## [Day 13: The reorder buffer](https://www.youtube.com/watch?v=GHpiuT--DM0)
+
+After a micro-operation finishes executing, the CPU needs to mark it as complete and eventually commit its results in the right order.
+
+### Reorder Buffer (ROB)
+
+The reorder buffer is a large list (a couple of hundred uops or more) where the renamer adds every instruction in its original (or predicted) program order.
+It tracks which uops are still running and which ones have finished.
+
+### Why Does the CPU Need It?
+
+Once uops pass the renamer stage, the CPU can execute them out of order (as soon as their inputs and execution units are ready). Because instructions finish out of order, the ROB remembers the original order for two main reasons:
+
+1. **Handling exceptions:** If an earlier instruction causes an error (such as dividing by zero or accessing invalid memory), the CPU must discard all the work done by uops that came after it. The ROB tells the CPU which uops followed the instruction that caused the error.
+2. **Branch misprediction:** If the CPU guesses the wrong path through the program, the CPU discards wrong-path micro-ops and resumes fetching from the correct path.
