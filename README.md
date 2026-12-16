@@ -392,3 +392,26 @@ Once uops pass the renamer stage, the CPU can execute them out of order (as soon
 
 1. **Handling exceptions:** If an earlier instruction causes an error (such as dividing by zero or accessing invalid memory), the CPU must discard all the work done by uops that came after it. The ROB tells the CPU which uops followed the instruction that caused the error.
 2. **Branch misprediction:** If the CPU guesses the wrong path through the program, the CPU discards wrong-path micro-ops and resumes fetching from the correct path.
+
+## [Day 14: Retirement](https://www.youtube.com/watch?v=WN-A61D4pis)
+
+It's time to commit execution results and free resources.
+
+### Retire uops
+
+The retirement unit sits logically at the end of the execution units, where all parallel execution pipelines rejoin.
+Even though the CPU can execute uops out of order, the retirement unit checks the ROB in strict program order to see if all uops belonging to the next instruction have finished.
+Once every uop for an instruction has finished, the instruction retires and its ROB entry is freed for reuse.
+*Intel Skylake can retire up to four uops per cycle.*
+
+### Commit State and Free Registers
+
+The retirement unit commits the program's architectural state.
+It performs hardware accounting (analogous to reference counting) to reclaim obsolete physical registers.
+
+### Handling Exceptions
+
+When a fault (such as a divide error or page fault) is detected, it is recorded in the ROB.
+The fault is delivered only when the faulting instruction reaches the head of the ROB, ensuring that all preceding instructions have retired successfully.
+The CPU discards the faulting instruction and all younger speculative instructions and transfers control to the appropriate exception handler.
+Branch mispredictions are handled during branch execution, without waiting for retirement. The CPU discards wrong-path instructions and redirects instruction fetching to the correct path.
