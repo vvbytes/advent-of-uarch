@@ -415,3 +415,59 @@ When a fault (such as a divide error or page fault) is detected, it is recorded 
 The fault is delivered only when the faulting instruction reaches the head of the ROB, ensuring that all preceding instructions have retired successfully.
 The CPU discards the faulting instruction and all younger speculative instructions and transfers control to the appropriate exception handler.
 Branch mispredictions are handled during branch execution, without waiting for retirement. The CPU discards wrong-path instructions and redirects instruction fetching to the correct path.
+
+## [Day 15: Loads](https://www.youtube.com/watch?v=YgLrKM4Q9Zs) and [Day 16: Stores](https://www.youtube.com/watch?v=SBbN2xjly8k)
+
+Loads and stores are closely related and are best understood together.
+
+### Address Calculation
+
+On x86 processors, a specialized *Address Generation Unit (AGU)* calculates effective addresses from expressions such as `RAX + 4 * RBX`.
+For simple loads, address calculation and memory access are often handled as a single micro-operation.
+Even when the load address is known, the CPU must still account for possible dependencies on earlier in-flight stores.
+
+### Store Address and Data
+
+The address and the data are tracked as two separate pieces of information.
+Calculating the store address early allows later loads to check for memory dependencies even when the store data is not yet available.
+
+### Memory Aliasing
+
+It is not always obvious whether two memory operations access overlapping regions of memory:
+
+```asm
+mov [rbx + 8 * rsi], eax    ; Store
+mov ecx, [1000000]          ; Load
+```
+
+Until the first address expression is calculated, the CPU cannot be certain that the load does not depend on the preceding store.
+
+### Load and Store Queues
+
+To track in-flight memory operations separately from the reorder buffer, the CPU uses a load queue and a store queue.
+
+* The load queue tracks in-flight loads and helps detect memory ordering violations.
+* The store queue tracks pending stores, including their addresses and data.
+
+The store queue acts somewhat like a Level 0 cache. When executing a load, the CPU can check the store queue and the L1 data cache in parallel.
+
+### Store-to-Load Forwarding
+
+If an earlier store contains the requested data and the forwarding conditions are satisfied, the CPU can forward the data directly from the store queue to the load without waiting for the store to update the cache.
+This mechanism is called store-to-load forwarding.
+
+### Memory Disambiguation
+
+If a load does not overlap with any earlier pending store, it can execute independently of those stores.
+However, what happens if an earlier store hasn't finished calculating its address yet?
+Waiting for every earlier store address to be calculated would be expensive.
+To avoid this, modern CPUs use memory disambiguation to predict whether a load depends on an earlier store whose address is still unknown.
+If the CPU predicts that there is no dependency, it can execute the load speculatively.
+If the prediction turns out to be wrong, the CPU must re-execute the affected instructions.
+
+### Retirement
+
+On many Intel processors, a load occupies an entry in the load queue until it retires.
+A store, however, can remain in the store queue even after retirement.
+On Intel processors, such a store is referred to as a senior store.
+Its queue entry is typically freed once the store commits its data to the cache.
