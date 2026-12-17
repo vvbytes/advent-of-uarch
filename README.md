@@ -471,3 +471,33 @@ On many Intel processors, a load occupies an entry in the load queue until it re
 A store, however, can remain in the store queue even after retirement.
 On Intel processors, such a store is referred to as a senior store.
 Its queue entry is typically freed once the store commits its data to the cache.
+
+## [Day 17: Memory disambiguation](https://www.youtube.com/watch?v=yeJGDCSHE4w)
+
+These are tricks and safeguards the CPU uses to execute load operations as early as possible.
+
+### Bottleneck
+
+Load operations sit at the beginning of calculation dependency chains, so executing them early keeps the superscalar out-of-order pipeline running fast.
+Because x86 CPUs constantly push, pop, load, and store data, proving that a load's address does not overlap (alias) with an earlier pending store allows the CPU to jump the queue and execute the load immediately.
+
+### Predictor
+
+The CPU maintains a table of counters (256 on Intel Skylake) indexed by a hash of the load instruction's address (its bottom 8 bits).
+Every time a load passes through the pipeline without overlapping an earlier store, its counter increments.
+Once a counter hits a threshold, the CPU predicts the load is always safe and dispatches it immediately without waiting for earlier store addresses to resolve.
+
+### Mispredictions and Adaptive Safeguards
+
+If the CPU discovers at retirement that a speculatively executed load actually overlapped with an earlier store, it triggers an internal **machine clear**, flushing all subsequent instructions in the reorder buffer and restarting from the load.
+If too many mispredictions occur (3-4 within ~1,000 loads), a secondary predictor disables speculative disambiguation for the next ~65,000 loads.
+Conversely, after 32,000 to 65,000 loads with zero mispredictions, a third mechanism turns off dependency tracking altogether; the CPU ignores the 256-entry counter table and assumes all loads and stores are independent until an inevitable misprediction occurs.
+
+1. **Safe Mode:** Every load strictly waits until all earlier store addresses are known before running. Zero speculation happens, so zero mispredictions occur. It simply waits out ~65,000 load instructions and then switches to Normal Mode.
+2. **Normal Mode:** The CPU uses the 256-entry counter table to judge each instruction individually. Loads with high counters jump the queue; loads with low numbers wait for earlier stores. If it guesses wrong too often, it drops to Safe Mode. If it runs 32,000-65,000 loads with zero mispredictions, it realizes the table isn't needed right now and switches to Full Trust Mode.
+3. **Full Trust Mode:** The CPU ignores the 256-entry counter table and assumes every load is completely independent of earlier stores. Even brand-new load instructions with zero history jump the queue. As soon as one load overlaps with a store and causes a machine clear, it drops back down to Normal Mode.
+
+### False Conflicts
+
+To save hardware resources, the dependency tracker only compares the bottom bits of memory addresses rather than full 64-bit addresses.
+If a load and a store access completely different memory regions that share the same lower address bits (e.g., on a 4K or 64K boundary), the CPU falsely assumes they overlap and stalls the load unnecessarily.
