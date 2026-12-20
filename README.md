@@ -501,3 +501,33 @@ Conversely, after 32,000 to 65,000 loads with zero mispredictions, a third mecha
 
 To save hardware resources, the dependency tracker only compares the bottom bits of memory addresses rather than full 64-bit addresses.
 If a load and a store access completely different memory regions that share the same lower address bits (e.g., on a 4K or 64K boundary), the CPU falsely assumes they overlap and stalls the load unnecessarily.
+
+## [Day 18: Branch prediction](https://www.youtube.com/watch?v=FX_2hMrhyoU)
+
+These are the mechanisms the CPU front end uses to guess where program control flow goes next before instructions are even decoded.
+
+### Bottleneck
+
+A jump instruction is only resolved in an execution unit tens of clock cycles after it is first fetched from memory. 
+If the fetch unit simply reads consecutive 16-byte blocks linearly in the meantime, all work spent fetching, decoding, and speculatively executing those subsequent instructions must be thrown away once the jump executes. 
+Because typical programs contain a branch every five to six instructions, stalling or discarding work this frequently would cripple out-of-order parallel execution.
+
+### Zeroth Pipeline Stage
+
+To avoid wasting cycles, the branch predictor acts as a "zeroth stage" before the fetch unit, rapidly predicting which instruction addresses to fetch next and verifying those guesses later in the pipeline.
+Before decoding a fetched 16-byte block, the front end does not even know if a branch instruction exists inside it.
+The predictor's first job is to identify whether a block contains a branch at all and determine its target address.
+
+### Branch Target Buffer (BTB)
+
+For unconditional branches (such as a direct jump to a fixed address), the CPU uses a hardware hash map called the **Branch Target Buffer (BTB)**.
+Indexed by a hash of the fetched instruction addresses, the BTB stores metadata flags indicating whether a branch exists at that location and, if so, its destination address.
+
+1. **First Pass (Cold):** The BTB has no record of the jump, so the fetch unit continues linearly, realizes the mistake cycles later, and flushes the wrong instructions.
+2. **Subsequent Passes (Warm):** The BTB now remembers the branch location and target, allowing the fetch unit to immediately jump to the destination address on future iterations (such as inside a loop).
+
+### Scope and Limitations
+
+* **Limited Capacity:** Because the BTB is a finite hardware resource, it can only track a limited number of branch addresses at once.
+* **Calls and Returns:** Subroutine calls and returns are technically branches, but they typically bypass the BTB in favor of a separate predictor backed by an internal hardware return stack.
+* **Conditional and Indirect Branches:** The basic BTB only handles remembering fixed targets for unconditional jumps; predicting whether conditional branches are taken or resolving variable jump targets requires additional prediction mechanisms.
