@@ -531,3 +531,30 @@ Indexed by a hash of the fetched instruction addresses, the BTB stores metadata 
 * **Limited Capacity:** Because the BTB is a finite hardware resource, it can only track a limited number of branch addresses at once.
 * **Calls and Returns:** Subroutine calls and returns are technically branches, but they typically bypass the BTB in favor of a separate predictor backed by an internal hardware return stack.
 * **Conditional and Indirect Branches:** The basic BTB only handles remembering fixed targets for unconditional jumps; predicting whether conditional branches are taken or resolving variable jump targets requires additional prediction mechanisms.
+
+## [Day 19: Conditional branches](https://www.youtube.com/watch?v=3g8MyBYc6Rw)
+
+These are hardware mechanisms the CPU uses to predict whether conditional branches will be taken or not so the out-of-order pipeline stays filled with useful work.
+
+### Bottleneck
+
+Unlike unconditional branches, conditional branches (such as "compare and branch if not equal") require answering two questions: whether a branch exists at that address and where it goes (handled by the Branch Target Buffer), and whether the branch is actually taken.
+As CPU pipelines grow deeper and wider to execute more micro-operations out of order, branch mispredictions become heavily expensive because they stall the execution engine.
+
+### Basic Counters
+
+The simplest approach adds a conditional flag and a **1-bit history** inside the Branch Target Buffer that remembers the actual resolved outcome from the last execution and predicts the same result next time.
+To handle branches that are almost always taken except on rare occasions without mispredicting twice in a row, CPUs upgrade this to a **2-bit saturating counter** (ranging from 0 to 3).
+Values 0 and 1 predict "not taken," while 2 and 3 predict "taken," allowing a single outlier outcome to nudge the counter without immediately flipping the prediction.
+
+### Loop and History-Based Predictors
+
+Because program control flows are complex, modern processors combine multiple specialized subsystems rather than relying on a single counter:
+
+1. **Loop Predictors:** Side subsystems detect backward branches that repeat a fixed number of times (e.g., 16 iterations) and track them with a counter so the CPU knows to take the branch 16 times and exit on the 17th.
+2. **Global History & Branch History Table (BHT):** A shift register records a bit mask of recent conditional branch outcomes across the program. The CPU hashes this global history with the branch instruction's address to create a unique pattern ID, looking it up in a tagged BHT (to prevent aliasing) to see how the branch behaved the last time that exact path occurred.
+
+### Multi-History Lookups and Vendor Differences
+
+While AMD processors rely on neural-net-based approaches, modern Intel CPUs query multiple Branch History Tables with different history lengths (ranging from zero history up to very long histories) in parallel.
+Longer histories capture complex patterns but require many program runs to train, so the CPU evaluates all parallel lookups and trusts the prediction from the **longest history length** that produces a valid tag match.
