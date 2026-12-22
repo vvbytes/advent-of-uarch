@@ -558,3 +558,26 @@ Because program control flows are complex, modern processors combine multiple sp
 
 While AMD processors rely on neural-net-based approaches, modern Intel CPUs query multiple Branch History Tables with different history lengths (ranging from zero history up to very long histories) in parallel.
 Longer histories capture complex patterns but require many program runs to train, so the CPU evaluates all parallel lookups and trusts the prediction from the **longest history length** that produces a valid tag match.
+
+## [Day 20: TAGE and indirect branches](https://www.youtube.com/watch?v=-F47h_1aL5s)
+
+These are the mechanisms modern x86 CPUs use to predict complex conditional branches and dynamic jump targets.
+
+### TAGE Predictor
+
+TAGE (**Tagged Geometric** predictors), used in modern Intel processors, predicts whether a conditional branch will be taken or not taken using multiple tables of progressively longer branch histories.
+The history lengths grow in a geometric progression for mathematical efficiency, and the global history of *taken*/*not-taken* outcomes is hashed to select a prediction counter.
+Each table entry includes a **tag** so the CPU can verify that the prediction actually belongs to the specific instruction being executed, replacing older designs that relied on untagged tables and trust flags in the Branch Target Buffer (BTB).
+
+### Resource Allocation
+
+To avoid wasting hardware resources on predictable code, the CPU escalates table usage only when necessary:
+
+1. **Base Predictor:** Every branch starts with a simple, history-free 2-bit predictor. If the branch is trivial to predict, it stays here and consumes no extra table entries.
+2. **Geometric Escalation:** Only when the simpler predictor starts mispredicting does the CPU allocate an entry in the next larger history table, repeating this process up the chain of tables as patterns become harder to predict.
+
+### Indirect Branches
+
+Unlike direct jumps that target a fixed constant address (e.g., `jmp 2000`), **indirect branches** jump to a dynamic destination stored in a register (e.g., `jmp rax`), which is common in virtual function dispatch and `switch` statement jump tables.
+Because the target address can change at runtime, the CPU flags these instructions in the BTB as having variable destinations.
+To predict where the jump will land, the CPU applies the same history-based lookup technique used for conditional branches, hashing the branch history into a separate set of target tables that store candidate destination addresses.
