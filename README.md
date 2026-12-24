@@ -581,3 +581,35 @@ To avoid wasting hardware resources on predictable code, the CPU escalates table
 Unlike direct jumps that target a fixed constant address (e.g., `jmp 2000`), **indirect branches** jump to a dynamic destination stored in a register (e.g., `jmp rax`), which is common in virtual function dispatch and `switch` statement jump tables.
 Because the target address can change at runtime, the CPU flags these instructions in the BTB as having variable destinations.
 To predict where the jump will land, the CPU applies the same history-based lookup technique used for conditional branches, hashing the branch history into a separate set of target tables that store candidate destination addresses.
+
+## [Day 21: Mispredictions and Spectre](https://www.youtube.com/watch?v=CWbDU8ii3vg)
+
+These are the mechanisms the CPU uses to predict function returns, rapidly recover from branch mispredictions without stalling the pipeline, and the side-channel security vulnerabilities caused by speculative execution.
+
+### Predicting Calls and Returns
+
+Alongside standard branch predictors, the CPU uses a dedicated call-and-return predictor containing a small internal stack (typically ~16 entries deep).
+When the CPU encounters a call instruction, it pushes the return address onto this internal stack; when it encounters a return instruction, it pops the address off.
+Because most call chains do not exceed 16 levels of depth, function calls and returns are predicted almost perfectly and execute nearly for free.
+
+### Handling Mispredictions
+
+Waiting until a mispredicted branch reaches retirement to discard wrong instructions would create a massive pipeline bubble, forcing the CPU to stall until all prior instructions finish.
+Instead, the CPU tracks multiple in-flight branches and takes immediate evasive action as soon as a branch is confirmed mispredicted, redirecting the pipeline early without waiting for unrelated earlier calculations to complete.
+
+To rewind cleanly without flushing the entire machine, the CPU performs two main steps:
+1. **Discarding Speculative Work:** Uncommitted instructions sitting after the mispredicted branch in the reorder buffer (ROB) are simply discarded, which is virtually free and leaves no architectural side effects.
+2. **Rewinding Register Mappings:** Allocations in the load/store buffers are cleared, and the Register Alias Table (RAT) is rewound to its exact state at the point of the branch, either by restoring a "flash copy" of the RAT saved when the branch was dispatched, or by walking backward through the ROB to undo register renaming.
+
+### Security and Side Channels
+
+While throwing away uncommitted ROB entries leaves no architectural trace and speculative stores never reach main memory, speculative loads still pull data into the CPU cache.
+When a mispredicted branch is rewound, the CPU cannot undo changes made to the cache, allowing attackers to use memory-access timing (side-channel attacks) to see which cache lines are "hot" and infer secret data.
+
+* **Spectre:** Attackers mistrain the branch predictor (or indirect branch predictor in Spectre V2) to force the CPU down a mispredicted path past security checks (such as JavaScript sandboxes), leaving traces of protected data in the cache before the execution is rewound.
+* **Meltdown:** Exploits a tiny timing window in the L1 cache where data is fetched before privilege/security checks finish, allowing unauthorized memory contents to be leaked into the cache and read via timing measurements.
+* **The Performance Trade-off:** Modern CPU speed relies heavily on aggressive speculation and caching; disabling speculation or blocking speculative cache fills would eliminate these flaws at the cost of making processors drastically slower.
+
+### Relative Cost
+
+Although branch misprediction recovery requires complex rewinding logic, it is significantly cheaper than memory disambiguation errors (such as bad store-to-load forwarding predictions), which are caught at retirement and trigger a full **machine clear**.
