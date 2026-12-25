@@ -613,3 +613,24 @@ When a mispredicted branch is rewound, the CPU cannot undo changes made to the c
 ### Relative Cost
 
 Although branch misprediction recovery requires complex rewinding logic, it is significantly cheaper than memory disambiguation errors (such as bad store-to-load forwarding predictions), which are caught at retirement and trigger a full **machine clear**.
+
+## [Day 22: How do we know all this?](https://www.youtube.com/watch?v=W_n1Gz6V7yY)
+
+Because CPU manufacturers keep exact microarchitectural designs proprietary so they can freely change future chip revisions, our understanding relies on piecing together clues from official releases, hardware counters, and community reverse engineering.
+
+### Official Vendor Disclosures
+
+* **Documentation and Talks:** Intel and AMD publish high-level block diagrams, marketing presentations, and software optimization guides that outline general pipeline behavior.
+* **Compiler Models and Simulators:** Vendors contribute scheduling models to open-source compilers (like LLVM's `llvm-mca`) and older tools like Intel's IACA, revealing which execution ports handle specific instructions.
+* **Patents:** Although written in broad legalese to cover wide use cases, patent filings often slip in concrete implementation numbers—such as a specific 238-entry reorder buffer size—that reflect actual hardware.
+
+### Hardware Performance Counters
+
+* **Fine-Grained Experiments:** Modern CPUs contain hundreds or thousands of configurable counters that track events like L1/L2/L3 cache misses or how many micro-operations (uops) dispatch to specific execution ports. Running a single instruction in a loop while watching these counters exposes its exact internal breakdown.
+* **Leaked Counter Names:** Even when vendors omit documentation on what a counter does, its published name (e.g., *pipeline early resteer*) reveals internal mechanisms. Tracking when these counters increment allows researchers to deduce hidden structures like branch target buffer indexing.
+
+### Community Reverse Engineering
+
+1. **Microbenchmarking and Buffer Saturation:** Researchers like Agner Fog and Henry Wong write tiny, targeted programs to push hardware limits. Filling the pipeline until execution slows down reveals exact buffer sizes (like the reorder buffer), while running dependent versus independent instruction chains measures exact latency and throughput.
+2. **Automated Port Mapping:** Researchers Andreas Abel and Jan Reineke (`uops.info`) systematically tested thousands of instructions against performance counters to map out execution port usage and build accurate CPU simulators.
+3. **Physical Decapping:** Hardware researchers like Ken Shirriff physically remove the casing from older chips (such as the 486 or early Pentiums) and inspect the silicon logic gates under high-resolution microscopes, though modern nanometer-scale chips make this impractical for hobbyists.
