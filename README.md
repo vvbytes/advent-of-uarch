@@ -634,3 +634,35 @@ Because CPU manufacturers keep exact microarchitectural designs proprietary so t
 1. **Microbenchmarking and Buffer Saturation:** Researchers like Agner Fog and Henry Wong write tiny, targeted programs to push hardware limits. Filling the pipeline until execution slows down reveals exact buffer sizes (like the reorder buffer), while running dependent versus independent instruction chains measures exact latency and throughput.
 2. **Automated Port Mapping:** Researchers Andreas Abel and Jan Reineke (`uops.info`) systematically tested thousands of instructions against performance counters to map out execution port usage and build accurate CPU simulators.
 3. **Physical Decapping:** Hardware researchers like Ken Shirriff physically remove the casing from older chips (such as the 486 or early Pentiums) and inspect the silicon logic gates under high-resolution microscopes, though modern nanometer-scale chips make this impractical for hobbyists.
+
+## [Day 23: Hyperthreading](https://www.youtube.com/watch?v=slKHUAmwRTk)
+
+Hyperthreading (simultaneous multithreading) allows a single physical CPU core to execute two independent instruction streams simultaneously by duplicating a small amount of architectural state and sharing the rest of the core's execution hardware.
+
+### Bottleneck
+
+Even with an aggressive out-of-order execution engine, a single thread frequently stalls on long dependency chains, memory fetches, or slow instructions like division.
+When a single thread stalls, large portions of the processor's execution units sit idle.
+Feeding a second, completely independent instruction stream (from another thread or process) into the same core guarantees instructions that do not depend on each other, allowing one thread to use the idle hardware while the other waits.
+
+### Duplicated State
+
+Rather than duplicating the entire core, the CPU duplicates only a small amount of state so the operating system sees two logical CPUs:
+
+* **Architectural Registers:** Each logical CPU gets its own canonical Register Alias Table (RAT), storing the 16 general-purpose x86 registers, XMM registers, flags, and control state.
+* **Front-End & Memory Tracking:** Each thread maintains its own program counter, virtual memory translation tables, and a small portion of branch prediction state.
+
+### Shared Pipeline
+
+Once past the duplicated state, both threads share the core's physical hardware across the pipeline:
+
+* **Front End (Branch Predictor, Fetch, Decode):** The branch predictor shares lookup tables between both threads. The fetch unit and decoders alternate back and forth between the two instruction streams—for example, fetching 16 bytes for thread zero on one cycle and 16 bytes for thread one on the next.
+* **Renamer:** As decoded micro-ops arrive, the renamer checks which logical CPU they belong to and maps them using that thread's respective RAT.
+* **Execution Engine:** Once renamed to physical registers, the out-of-order engine treats all micro-ops identically regardless of origin. Instructions enter shared reservation stations (queues) and run on whichever execution units are available.
+* **Retirement:** At the end of the pipeline, the Reorder Buffer (ROB) tracks instructions until completion, likely partitioned in half or alternating slots so each thread can retire its own instructions safely.
+
+### Resource Contention and Trade-offs
+
+Because both threads run on the same physical silicon, they compete for shared resources, including branch predictor entries, L1/L2 caches, execution units, and memory bandwidth.
+While hyperthreading boosts throughput for general-purpose and interactive workloads without the silicon cost of a full second core, it is routinely disabled in ultra-low-latency or heavily tuned environments.
+When code is already optimized to stay within L1/L2 caches and avoid stalls, sharing the front end and caches introduces contention; in those cases, adding more physical cores is preferred over hyperthreading.
